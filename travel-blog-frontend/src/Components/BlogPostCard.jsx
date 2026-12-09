@@ -57,9 +57,11 @@ function BlogPostCard({ post }) {
             Read Story <i className="fa-solid fa-arrow-right"></i>
           </Link>
           <div style={{display: 'flex', alignItems: 'center', gap: '8px'}}>
-            <span className="badge badge-amber" style={{fontSize: '0.72rem', margin: 0, padding: '3px 8px'}} title="EXIF GPS Metadata Verified">
-              📸 Proof Verified
-            </span>
+            {post.exifData?.verified && (
+              <span className="badge badge-amber" style={{fontSize: '0.72rem', margin: 0, padding: '3px 8px'}} title={post.exifData.gpsLocation || 'EXIF GPS Metadata Verified'}>
+                📸 Proof Verified
+              </span>
+            )}
             <div className="views-count">
               <i className="fa-regular fa-eye"></i> {post.views || 12}
             </div>

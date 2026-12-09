@@ -258,9 +258,11 @@ function SingleBlogPostPage() {
             </div>
           </div>
 
-          <span className="badge badge-amber" style={{fontSize: '0.85rem', padding: '6px 14px'}} title="GPS EXIF Metadata Verified">
-            📸 Proof of Travel Verified
-          </span>
+          {post.exifData?.verified && (
+            <span className="badge badge-amber" style={{fontSize: '0.85rem', padding: '6px 14px'}} title={post.exifData.gpsLocation || 'GPS EXIF Metadata Verified'}>
+              📸 Proof of Travel Verified
+            </span>
+          )}
 
           <div className="article-actions">
             <button className={`action-btn ${liked ? 'liked' : ''}`} onClick={handleLike}>

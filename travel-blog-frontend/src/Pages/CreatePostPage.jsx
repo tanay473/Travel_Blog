@@ -1,6 +1,7 @@
 // src/Pages/CreatePostPage.jsx
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import exifr from 'exifr';
 import blogApi from '../api/blogApi';
 import '../styles/CreatePostPage.css';
 
@@ -18,25 +19,53 @@ function CreatePostPage() {
   });
 
   const [nlpPreview, setNlpPreview] = useState(null);
-  const [exifData, setExifData] = useState({
-    verified: true,
-    gpsLocation: '35.0037° N, 135.7772° E (Verified Location)',
-    dateTaken: '2026-08-20',
-    cameraModel: 'Apple iPhone 15 Pro',
-    trustScore: 99
-  });
+  const [exifData, setExifData] = useState(null);
+  const [exifError, setExifError] = useState(null);
+  const [selectedPhotoName, setSelectedPhotoName] = useState('');
   const [verifyingExif, setVerifyingExif] = useState(false);
+  const photoInputRef = useRef(null);
+
+  const handlePhotoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setExifError(null);
+    setSelectedPhotoName(file.name);
+    try {
+      setVerifyingExif(true);
+      const parsed = await exifr.parse(file, { gps: true }).catch(() => null);
+      const res = await blogApi.verifyExifMetadata({
+        destination: formData.destination || '',
+        filename: file.name,
+        extractedExif: parsed || {},
+      });
+      setExifData(res);
+    } catch (err) {
+      console.error('EXIF file extraction failed:', err);
+      setExifError(err.message || 'Could not extract EXIF metadata from the selected photo.');
+    } finally {
+      setVerifyingExif(false);
+      e.target.value = '';
+    }
+  };
 
   const handleVerifyExif = async () => {
+    if (!formData.imageUrl.trim()) {
+      setExifError('Paste an image URL or upload an original photo file to extract EXIF GPS.');
+      return;
+    }
+
+    setExifError(null);
     try {
       setVerifyingExif(true);
       const res = await blogApi.verifyExifMetadata({
-        destination: formData.destination || 'Selected Destination',
-        filename: formData.imageUrl || 'photo.jpg'
+        destination: formData.destination || '',
+        imageUrl: formData.imageUrl.trim(),
       });
       setExifData(res);
     } catch (err) {
       console.error('EXIF verification failed:', err);
+      setExifError(err.message || 'EXIF verification failed for this image URL.');
     } finally {
       setVerifyingExif(false);
     }
@@ -98,11 +127,13 @@ function CreatePostPage() {
         author: formData.author || 'Explorer',
         destination: formData.destination || 'Global',
         category: formData.category,
+        experienceType: formData.experienceType,
         excerpt: formData.excerpt,
         content: formData.content,
         imageUrl: formData.imageUrl,
         tags: tagsArray,
-        date: new Date()
+        date: new Date(),
+        ...(exifData ? { exifData } : {}),
       };
 
       const newPost = await blogApi.createPost(postToCreate);
@@ -188,18 +219,36 @@ function CreatePostPage() {
             </div>
 
             <div className="form-group span-2">
-              <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
+              <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap'}}>
                 <label htmlFor="imageUrl"><i className="fa-solid fa-image"></i> Photo Cover & Proof of Travel</label>
-                <button 
-                  type="button" 
-                  className="btn btn-glass btn-small"
-                  onClick={handleVerifyExif}
-                  disabled={verifyingExif}
-                  style={{padding: '4px 12px', fontSize: '0.78rem'}}
-                >
-                  <i className={`fa-solid fa-camera ${verifyingExif ? 'fa-spin' : ''}`}></i>
-                  {verifyingExif ? 'Parsing EXIF...' : 'Extract EXIF GPS'}
-                </button>
+                <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoFileChange}
+                    style={{display: 'none'}}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-small"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={verifyingExif}
+                    style={{padding: '4px 12px', fontSize: '0.78rem'}}
+                  >
+                    <i className="fa-solid fa-upload"></i> Upload Photo EXIF
+                  </button>
+                  <button 
+                    type="button" 
+                    className="btn btn-glass btn-small"
+                    onClick={handleVerifyExif}
+                    disabled={verifyingExif}
+                    style={{padding: '4px 12px', fontSize: '0.78rem'}}
+                  >
+                    <i className={`fa-solid fa-camera ${verifyingExif ? 'fa-spin' : ''}`}></i>
+                    {verifyingExif ? 'Parsing EXIF...' : 'Extract EXIF GPS'}
+                  </button>
+                </div>
               </div>
               <input 
                 type="text" 
@@ -209,18 +258,56 @@ function CreatePostPage() {
                 onChange={handleChange} 
                 placeholder="https://images.unsplash.com/photo-..." 
               />
+              {selectedPhotoName && (
+                <div style={{fontSize: '0.78rem', color: '#64748b', marginTop: '6px'}}>
+                  Checked photo file: {selectedPhotoName}
+                </div>
+              )}
+              {exifError && (
+                <div className="error-message" style={{marginTop: '10px', padding: '10px 14px', fontSize: '0.82rem'}}>
+                  {exifError}
+                </div>
+              )}
               {exifData && (
-                <div className="ios-glass-card" style={{padding: '12px 16px', marginTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', background: 'rgba(236, 253, 245, 0.9)'}}>
+                <div
+                  className="ios-glass-card"
+                  style={{
+                    padding: '12px 16px',
+                    marginTop: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    fontSize: '0.82rem',
+                    background: exifData.verified ? 'rgba(236, 253, 245, 0.9)' : 'rgba(255, 251, 235, 0.95)',
+                  }}
+                >
                   <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
-                    <span className="ios-glass-icon ios-glass-icon-emerald" style={{width: '32px', height: '32px', fontSize: '0.85rem'}}>
-                      <i className="fa-solid fa-circle-check"></i>
+                    <span
+                      className={`ios-glass-icon ${exifData.verified ? 'ios-glass-icon-emerald' : ''}`}
+                      style={{
+                        width: '32px',
+                        height: '32px',
+                        fontSize: '0.85rem',
+                        ...(exifData.verified ? {} : { background: 'rgba(245, 158, 11, 0.18)', color: '#b45309' }),
+                      }}
+                    >
+                      <i className={`fa-solid ${exifData.verified ? 'fa-circle-check' : 'fa-triangle-exclamation'}`}></i>
                     </span>
                     <div>
-                      <strong style={{color: '#059669'}}>📸 EXIF Verified Proof of Travel</strong>
-                      <div style={{color: '#475569'}}>{exifData.gpsLocation} • {exifData.cameraModel}</div>
+                      <strong style={{color: exifData.verified ? '#059669' : '#b45309'}}>
+                        {exifData.verified ? '📸 EXIF Verified Proof of Travel' : '⚠️ No GPS EXIF Found'}
+                      </strong>
+                      <div style={{color: '#475569'}}>
+                        {exifData.verified
+                          ? `${exifData.gpsLocation}${exifData.cameraModel ? ` • ${exifData.cameraModel}` : ''}${exifData.dateTaken ? ` • ${exifData.dateTaken}` : ''}`
+                          : exifData.statusMessage}
+                      </div>
                     </div>
                   </div>
-                  <span className="badge badge-emerald">Trust Score {exifData.trustScore}%</span>
+                  <span className={`badge ${exifData.verified ? 'badge-emerald' : 'badge-amber'}`}>
+                    Trust Score {exifData.trustScore ?? 0}%
+                  </span>
                 </div>
               )}
             </div>

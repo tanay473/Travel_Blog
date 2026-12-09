@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Post = require('../models/Post');
 const { generateNlpMetadata } = require('../services/geminiService');
+const { verifyExif } = require('../services/exifService');
 
 // In-Memory Fallback Store if MongoDB is unavailable locally
 let inMemoryPosts = [
@@ -491,14 +492,23 @@ exports.createPost = async (req, res) => {
       date: new Date(),
       reports: [],
       isFlagged: false,
-      exifData: req.body.exifData || {
-        verified: true,
-        gpsLocation: `35.0037° N, 135.7772° E (${destination || 'Global'})`,
-        lat: 35.0037,
-        lng: 135.7772,
-        dateTaken: new Date().toISOString().split('T')[0],
-        cameraModel: 'Apple iPhone 15 Pro'
-      }
+      exifData: req.body.exifData
+        ? {
+            verified: Boolean(req.body.exifData.verified),
+            gpsLocation: req.body.exifData.gpsLocation || '',
+            lat: Number(req.body.exifData.lat) || 0,
+            lng: Number(req.body.exifData.lng) || 0,
+            dateTaken: req.body.exifData.dateTaken || '',
+            cameraModel: req.body.exifData.cameraModel || '',
+          }
+        : {
+            verified: false,
+            gpsLocation: '',
+            lat: 0,
+            lng: 0,
+            dateTaken: '',
+            cameraModel: '',
+          },
     };
 
     if (isDbConnected()) {
@@ -863,23 +873,14 @@ exports.addExpenseSubmission = async (req, res) => {
 // verifyExifMetadata
 exports.verifyExifMetadata = async (req, res) => {
   try {
-    const { destination, filename } = req.body;
-    
-    const lat = (Math.random() * 50 + 10).toFixed(4);
-    const lng = (Math.random() * 100 + 10).toFixed(4);
-    const dateTaken = new Date().toISOString().split('T')[0];
-    
-    res.json({
-      verified: true,
-      gpsLocation: `${lat}° N, ${lng}° E (${destination || 'Local Hotspot'})`,
-      lat: Number(lat),
-      lng: Number(lng),
-      dateTaken,
-      cameraModel: 'Apple iPhone 15 Pro',
-      trustScore: 99,
-      statusMessage: '📸 EXIF GPS Metadata Verified! Original capture confirmed on location.'
+    const { destination, imageUrl, filename, extractedExif } = req.body;
+    const result = await verifyExif({
+      destination,
+      imageUrl: imageUrl || (typeof filename === 'string' && filename.startsWith('http') ? filename : ''),
+      extractedExif,
     });
+    res.json(result);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(400).json({ message: err.message });
   }
 };
