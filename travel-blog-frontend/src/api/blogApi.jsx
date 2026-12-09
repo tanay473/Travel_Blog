@@ -2,7 +2,35 @@
 
 import axios from 'axios';
 
-const API_BASE_URL = '/api';
+function normalizeApiBaseUrl(rawUrl) {
+  const base = (rawUrl || 'http://localhost:5000/api').trim().replace(/\/+$/, '');
+  return base.endsWith('/api') ? base : `${base}/api`;
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(process.env.REACT_APP_API_URL);
+
+async function parseJsonResponse(res) {
+  const contentType = res.headers.get('content-type') || '';
+  const data = contentType.includes('application/json')
+    ? await res.json()
+    : await res.text();
+
+  if (!res.ok) {
+    const message = (typeof data === 'object' && data && (data.error || data.message)) || `Request failed with status ${res.status}`;
+    throw new Error(message);
+  }
+
+  return data;
+}
+
+async function postJson(path, body) {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return parseJsonResponse(res);
+}
 
 const blogApi = {
   getAllPosts: async (params = {}) => {
@@ -87,7 +115,7 @@ const blogApi = {
 
   getDestinationCommunity: async (destination) => {
     const res = await fetch(`${API_BASE_URL}/destinations/${encodeURIComponent(destination)}/community`);
-    return res.json();
+    return parseJsonResponse(res);
   },
 
   getExperienceRanked: async (experienceType, destination) => {
@@ -95,35 +123,14 @@ const blogApi = {
     if (experienceType) params.set('experienceType', experienceType);
     if (destination) params.set('destination', destination);
     const res = await fetch(`${API_BASE_URL}/posts/experience-ranked?${params}`);
-    return res.json();
+    return parseJsonResponse(res);
   },
 
-  reportPost: async (postId, data) => {
-    const res = await fetch(`${API_BASE_URL}/posts/${postId}/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
-    return res.json();
-  },
+  reportPost: async (postId, data) => postJson(`/posts/${postId}/report`, data),
 
-  addExpenseSubmission: async (postId, expenseData) => {
-    const res = await fetch(`${API_BASE_URL}/posts/${postId}/expenses`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(expenseData)
-    });
-    return res.json();
-  },
+  addExpenseSubmission: async (postId, expenseData) => postJson(`/posts/${postId}/expenses`, expenseData),
 
-  verifyExifMetadata: async (data) => {
-    const res = await fetch(`${API_BASE_URL}/posts/verify-exif`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
-    return res.json();
-  }
+  verifyExifMetadata: async (data) => postJson('/posts/verify-exif', data),
 };
 
 export default blogApi;
