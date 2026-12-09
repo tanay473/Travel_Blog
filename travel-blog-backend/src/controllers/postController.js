@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Post = require('../models/Post');
 const { generateNlpMetadata } = require('../services/geminiService');
 
@@ -441,6 +442,9 @@ exports.getAllPosts = async (req, res) => {
 exports.getPostById = async (req, res) => {
   try {
     if (isDbConnected()) {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: 'Post not found' });
+      }
       const post = await Post.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } }, { new: true });
       if (!post) return res.status(404).json({ message: 'Post not found' });
       const postObj = post.toObject();
@@ -467,7 +471,6 @@ exports.createPost = async (req, res) => {
     const mergedTags = Array.from(new Set([...(tags || []), ...(nlpData.nlpTags || [])]));
 
     const postData = {
-      _id: Date.now().toString(),
       title,
       author: author || 'Explorer',
       imageUrl: imageUrl || 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80',
@@ -504,8 +507,9 @@ exports.createPost = async (req, res) => {
       return res.status(201).json(saved);
     }
 
-    inMemoryPosts.unshift(postData);
-    res.status(201).json(postData);
+    const inMemoryPost = { _id: Date.now().toString(), ...postData };
+    inMemoryPosts.unshift(inMemoryPost);
+    res.status(201).json(inMemoryPost);
   } catch (err) {
     console.error('Error creating post:', err);
     res.status(400).json({ message: err.message });
@@ -516,6 +520,9 @@ exports.createPost = async (req, res) => {
 exports.updatePost = async (req, res) => {
   try {
     if (isDbConnected()) {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: 'Post not found' });
+      }
       const post = await Post.findById(req.params.id);
       if (!post) return res.status(404).json({ message: 'Post not found' });
       Object.assign(post, req.body);
@@ -560,6 +567,9 @@ exports.generatePostTags = async (req, res) => {
   try {
     let post;
     if (isDbConnected()) {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: 'Post not found' });
+      }
       post = await Post.findById(req.params.id);
     } else {
       post = inMemoryPosts.find(p => p._id === req.params.id);
@@ -627,6 +637,9 @@ exports.previewNlpTags = async (req, res) => {
 exports.deletePost = async (req, res) => {
   try {
     if (isDbConnected()) {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: 'Post not found' });
+      }
       const deletedPost = await Post.findByIdAndDelete(req.params.id);
       if (!deletedPost) return res.status(404).json({ message: 'Post not found' });
       return res.json({ message: 'Post deleted successfully' });
@@ -700,6 +713,9 @@ exports.reportPost = async (req, res) => {
   try {
     const { reportedBy, reason } = req.body;
     if (isDbConnected()) {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ message: 'Post not found' });
+      }
       const post = await Post.findById(req.params.id);
       if (!post) return res.status(404).json({ message: 'Post not found' });
       
@@ -732,6 +748,9 @@ exports.banUser = async (req, res) => {
     const userId = req.params.userId;
     
     if (isDbConnected()) {
+      if (!mongoose.isValidObjectId(userId)) {
+        return res.status(404).json({ message: 'User not found' });
+      }
       const user = await User.findById(userId);
       if (!user) return res.status(404).json({ message: 'User not found' });
       
@@ -815,6 +834,9 @@ exports.addExpenseSubmission = async (req, res) => {
 
     let post;
     if (isDbConnected()) {
+      if (!mongoose.isValidObjectId(id)) {
+        return res.status(404).json({ message: 'Post not found' });
+      }
       post = await Post.findById(id);
       if (!post) return res.status(404).json({ message: 'Post not found' });
       if (!post.communityExpenses) post.communityExpenses = [];
