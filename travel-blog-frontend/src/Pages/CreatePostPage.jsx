@@ -15,6 +15,7 @@ function CreatePostPage() {
     excerpt: '',
     content: '',
     imageUrl: '',
+    authorSpent: '',
     tags: ''
   });
 
@@ -133,6 +134,9 @@ function CreatePostPage() {
         imageUrl: formData.imageUrl,
         tags: tagsArray,
         date: new Date(),
+        ...(formData.authorSpent && Number(formData.authorSpent) > 0
+          ? { authorSpent: { amount: Number(formData.authorSpent), currency: 'INR' } }
+          : {}),
         ...(exifData ? { exifData } : {}),
       };
 
@@ -216,6 +220,19 @@ function CreatePostPage() {
                 <option value="Nature">🏔️ Nature & Hiking</option>
                 <option value="General">🗺️ General Experience</option>
               </select>
+            </div>
+
+            <div className="form-group span-2">
+              <label htmlFor="authorSpent"><i className="fa-solid fa-indian-rupee-sign"></i> Your Trip Spend (INR, Optional)</label>
+              <input
+                type="number"
+                id="authorSpent"
+                name="authorSpent"
+                min="1"
+                value={formData.authorSpent}
+                onChange={handleChange}
+                placeholder="e.g. 25000 (defaults to ₹40,000 if left blank)"
+              />
             </div>
 
             <div className="form-group span-2">

@@ -21,6 +21,7 @@ function SingleBlogPostPage() {
   const [mySpentAmount, setMySpentAmount] = useState('');
   const [submittingExpense, setSubmittingExpense] = useState(false);
   const [expenseInsights, setExpenseInsights] = useState(null);
+  const [lastLoggedSpend, setLastLoggedSpend] = useState(null);
 
   useEffect(() => {
     const fetchPost = async () => {
@@ -101,6 +102,9 @@ function SingleBlogPostPage() {
       const res = await blogApi.addExpenseSubmission(id, { amount: Number(mySpentAmount) });
       if (res.insights) {
         setExpenseInsights(res.insights);
+      }
+      if (res.lastSubmission) {
+        setLastLoggedSpend(res.lastSubmission);
       }
       setMySpentAmount('');
       showToast('📊 Spent amount recorded! Live community math updated.');
@@ -324,31 +328,100 @@ function SingleBlogPostPage() {
             </div>
 
             {/* Comparison Math Box */}
-            {expenseInsights && (
-              <div className="comparison-math-box" style={{background: 'rgba(255, 255, 255, 0.7)', padding: '1.2rem', borderRadius: '16px', marginBottom: '1.2rem', border: '1px solid rgba(180, 165, 145, 0.25)', boxShadow: 'var(--shadow-sm)'}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: '0.8rem', fontSize: '0.95rem', fontWeight: '600'}}>
-                  <div>
-                    <span style={{color: 'var(--color-text-muted)'}}>Author Spent:</span> <strong style={{color: 'var(--accent-terracotta)', fontSize: '1.1rem'}}>₹{(expenseInsights.authorSpent || 40000).toLocaleString('en-IN')}</strong>
-                  </div>
-                  <div>
-                    <span style={{color: 'var(--color-text-muted)'}}>Community Average:</span> <strong style={{color: 'var(--accent-emerald)', fontSize: '1.1rem'}}>₹{(expenseInsights.communityAverage || 35000).toLocaleString('en-IN')}</strong>
-                  </div>
-                </div>
+            {expenseInsights && (() => {
+              const authorVal = Number(expenseInsights.authorSpent) || 40000;
+              const communityVal = Number(expenseInsights.communityAverage) || 0;
+              const hasCommunity = expenseInsights.hasCommunityData !== undefined
+                ? expenseInsights.hasCommunityData
+                : (expenseInsights.totalSubmissions || 0) > 0 && communityVal > 0;
+              const totalBar = authorVal + (hasCommunity ? communityVal : 0);
+              const authorBarPct = hasCommunity && totalBar > 0
+                ? Math.min(85, Math.max(15, Math.round((authorVal / totalBar) * 100)))
+                : 100;
+              const communityBarPct = hasCommunity ? 100 - authorBarPct : 0;
 
-                {/* Progress Comparison Bar */}
-                <div style={{height: '12px', background: 'rgba(110, 103, 95, 0.12)', borderRadius: '999px', overflow: 'hidden', display: 'flex', marginBottom: '0.9rem', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)'}}>
-                  <div style={{width: '55%', background: 'linear-gradient(90deg, #d97706 0%, #c2593f 100%)', borderRadius: '999px 0 0 999px'}} title="Author Spent"></div>
-                  <div style={{width: '45%', background: 'linear-gradient(90deg, #137547 0%, #10b981 100%)', borderRadius: '0 999px 999px 0'}} title="Community Spent"></div>
-                </div>
+              let comparisonText = 'No community spend logged yet — be the first to log yours!';
+              let badgeBg = '#f1f5f9';
+              let badgeColor = '#475569';
 
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', color: 'var(--color-text-muted)'}}>
-                  <span><i className="fa-solid fa-users" style={{color: 'var(--accent-terracotta)'}}></i> Based on <strong>{expenseInsights.totalSubmissions || 14}</strong> traveler submissions</span>
-                  <span className="badge badge-purple" style={{fontSize: '0.78rem'}}>
-                    💡 Community spent ~{expenseInsights.savingsPercentage || 12.5}% less on average
-                  </span>
+              if (hasCommunity) {
+                const absDiff = Math.abs(authorVal - communityVal);
+                const pct = expenseInsights.diffPercent !== undefined
+                  ? expenseInsights.diffPercent
+                  : Math.round((absDiff / Math.max(authorVal, communityVal)) * 100);
+
+                if (communityVal < authorVal) {
+                  comparisonText = `💡 Community spent ~${pct}% less than the author (₹${absDiff.toLocaleString('en-IN')} lower)`;
+                  badgeBg = '#ecfdf5';
+                  badgeColor = '#047857';
+                } else if (authorVal < communityVal) {
+                  comparisonText = `💡 Author spent ~${pct}% less than the community average (₹${absDiff.toLocaleString('en-IN')} lower)`;
+                  badgeBg = '#fff7ed';
+                  badgeColor = '#c2410c';
+                } else {
+                  comparisonText = `⚖️ Author and community average spent the exact same (₹${authorVal.toLocaleString('en-IN')})`;
+                  badgeBg = '#eef2ff';
+                  badgeColor = '#4338ca';
+                }
+              }
+
+              return (
+                <div className="comparison-math-box" style={{background: 'rgba(255, 255, 255, 0.7)', padding: '1.2rem', borderRadius: '16px', marginBottom: '1.2rem', border: '1px solid rgba(180, 165, 145, 0.25)', boxShadow: 'var(--shadow-sm)'}}>
+                  <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: '0.8rem', fontSize: '0.95rem', fontWeight: '600', gap: '12px', flexWrap: 'wrap'}}>
+                    <div>
+                      <span style={{color: 'var(--color-text-muted)'}}>Author Spent:</span> <strong style={{color: 'var(--accent-terracotta)', fontSize: '1.1rem'}}>₹{authorVal.toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div>
+                      <span style={{color: 'var(--color-text-muted)'}}>Community Average:</span>{' '}
+                      <strong style={{color: 'var(--accent-emerald)', fontSize: '1.1rem'}}>
+                        {hasCommunity ? `₹${communityVal.toLocaleString('en-IN')}` : 'No logs yet'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* Dynamic Progress Comparison Bar */}
+                  <div style={{height: '12px', background: 'rgba(110, 103, 95, 0.12)', borderRadius: '999px', overflow: 'hidden', display: 'flex', marginBottom: '0.9rem', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)'}}>
+                    <div style={{width: `${authorBarPct}%`, background: 'linear-gradient(90deg, #d97706 0%, #c2593f 100%)', borderRadius: hasCommunity ? '999px 0 0 999px' : '999px', transition: 'width 0.3s ease'}} title={`Author Spent: ₹${authorVal.toLocaleString('en-IN')}`}></div>
+                    {hasCommunity && (
+                      <div style={{width: `${communityBarPct}%`, background: 'linear-gradient(90deg, #137547 0%, #10b981 100%)', borderRadius: '0 999px 999px 0', transition: 'width 0.3s ease'}} title={`Community Average: ₹${communityVal.toLocaleString('en-IN')}`}></div>
+                    )}
+                  </div>
+
+                  <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', color: 'var(--color-text-muted)', gap: '10px', flexWrap: 'wrap'}}>
+                    <span>
+                      <i className="fa-solid fa-users" style={{color: 'var(--accent-terracotta)'}}></i> Based on <strong>{expenseInsights.totalSubmissions || 0}</strong> traveler {expenseInsights.totalSubmissions === 1 ? 'submission' : 'submissions'}
+                    </span>
+                    <span className="badge" style={{fontSize: '0.78rem', backgroundColor: badgeBg, color: badgeColor}}>
+                      {comparisonText}
+                    </span>
+                  </div>
+
+                  {lastLoggedSpend && (
+                    <div
+                      style={{
+                        marginTop: '0.9rem',
+                        padding: '0.65rem 0.9rem',
+                        borderRadius: '10px',
+                        fontSize: '0.84rem',
+                        fontWeight: '600',
+                        backgroundColor: lastLoggedSpend.vsAverage === 'below' ? '#ecfdf5' : lastLoggedSpend.vsAverage === 'above' ? '#fef2f2' : '#eef2ff',
+                        color: lastLoggedSpend.vsAverage === 'below' ? '#047857' : lastLoggedSpend.vsAverage === 'above' ? '#b91c1c' : '#4338ca',
+                      }}
+                    >
+                      {lastLoggedSpend.vsAverage === 'below' && (
+                        <>✅ You spent ₹{lastLoggedSpend.amount.toLocaleString('en-IN')} — {lastLoggedSpend.diffPercent}% below the community average (₹{lastLoggedSpend.diffAmount.toLocaleString('en-IN')} less).</>
+                      )}
+                      {lastLoggedSpend.vsAverage === 'above' && (
+                        <>📈 You spent ₹{lastLoggedSpend.amount.toLocaleString('en-IN')} — {lastLoggedSpend.diffPercent}% above the community average (₹{lastLoggedSpend.diffAmount.toLocaleString('en-IN')} more).</>
+                      )}
+                      {lastLoggedSpend.vsAverage === 'equal' && (
+                        <>⚖️ You spent ₹{lastLoggedSpend.amount.toLocaleString('en-IN')} — right at the community average.</>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Anonymous Expense Submission Form */}
             <form onSubmit={handleExpenseSubmit} style={{display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap'}}>

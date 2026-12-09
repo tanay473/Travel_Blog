@@ -492,6 +492,15 @@ exports.createPost = async (req, res) => {
       date: new Date(),
       reports: [],
       isFlagged: false,
+      authorSpent: req.body.authorSpent?.amount
+        ? {
+            amount: Number(req.body.authorSpent.amount) || 40000,
+            currency: req.body.authorSpent.currency || 'INR',
+          }
+        : {
+            amount: 40000,
+            currency: 'INR',
+          },
       exifData: req.body.exifData
         ? {
             verified: Boolean(req.body.exifData.verified),
@@ -794,32 +803,48 @@ exports.banUser = async (req, res) => {
 const computeExpenseInsights = (post) => {
   const authorAmount = post.authorSpent?.amount || 40000;
   const currency = post.authorSpent?.currency || 'INR';
-  const expenses = post.communityExpenses || [
-    { amount: 32000, currency: 'INR' },
-    { amount: 36000, currency: 'INR' },
-    { amount: 34500, currency: 'INR' },
-    { amount: 37000, currency: 'INR' }
-  ];
+  const expenses = Array.isArray(post.communityExpenses) ? post.communityExpenses : [];
   const totalSubmissions = expenses.length;
   const communitySum = expenses.reduce((acc, curr) => acc + (curr.amount || 0), 0);
-  const communityAverage = totalSubmissions > 0 ? Math.round(communitySum / totalSubmissions) : 35000;
-  
-  const allAmounts = [authorAmount, ...expenses.map(e => e.amount)];
+  const communityAverage = totalSubmissions > 0 ? Math.round(communitySum / totalSubmissions) : 0;
+
+  const allAmounts = totalSubmissions > 0
+    ? [authorAmount, ...expenses.map((e) => e.amount)]
+    : [authorAmount];
   const minSpent = Math.min(...allAmounts);
   const maxSpent = Math.max(...allAmounts);
-  const savingsAmount = authorAmount - communityAverage;
-  const savingsPercentage = Math.round((savingsAmount / authorAmount) * 100);
+
+  const hasCommunityData = totalSubmissions > 0;
+  const diffAmount = hasCommunityData ? Math.abs(authorAmount - communityAverage) : 0;
+  const savingsAmount = hasCommunityData ? authorAmount - communityAverage : 0;
+  const savingsPercentage = hasCommunityData && authorAmount > 0
+    ? Math.round((savingsAmount / authorAmount) * 100)
+    : 0;
+  const diffPercent = hasCommunityData && authorAmount > 0
+    ? Math.round((diffAmount / Math.max(authorAmount, communityAverage)) * 100)
+    : 0;
+
+  let whoSpentLess = 'none';
+  if (hasCommunityData) {
+    if (communityAverage < authorAmount) whoSpentLess = 'community';
+    else if (authorAmount < communityAverage) whoSpentLess = 'author';
+    else whoSpentLess = 'equal';
+  }
 
   return {
     authorSpent: authorAmount,
     currency,
     communityAverage,
-    totalSubmissions: totalSubmissions + 12,
+    totalSubmissions,
+    hasCommunityData,
     minSpent,
     maxSpent,
+    diffAmount,
+    diffPercent,
+    whoSpentLess,
     savingsAmount,
-    savingsPercentage: isNaN(savingsPercentage) ? 12.5 : savingsPercentage,
-    communityExpenses: expenses
+    savingsPercentage,
+    communityExpenses: expenses,
   };
 };
 
@@ -860,9 +885,24 @@ exports.addExpenseSubmission = async (req, res) => {
     }
 
     const insights = computeExpenseInsights(post);
+    const avg = insights.communityAverage;
+    const userDiff = numericAmount - avg;
+    const userVsAverage = avg === 0 || userDiff === 0
+      ? 'equal'
+      : userDiff < 0
+        ? 'below'
+        : 'above';
+    const userDiffPercent = avg > 0 ? Math.round((Math.abs(userDiff) / avg) * 100) : 0;
+
     res.json({
       message: 'Expense submission recorded successfully',
       insights,
+      lastSubmission: {
+        amount: numericAmount,
+        vsAverage: userVsAverage,
+        diffAmount: Math.abs(userDiff),
+        diffPercent: userDiffPercent,
+      },
       post
     });
   } catch (err) {
